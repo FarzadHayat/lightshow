@@ -485,3 +485,74 @@ button.nowPlaying:hover {
   border-radius: 3px 3px 7px 7px;
   background: #fff;
 }
+
+@media (max-width: 1024px), (max-height: 520px) {
+  .timeline {
+    flex: 1;
+    width: 100%;
+    border-radius: 20px;
+  }
+
+  .toolbar {
+    height: auto;
+    min-height: 48px;
+    padding: 6px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-radius: 19px 19px 0 0;
+  }
+
+  .toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .icon {
+    min-width: 38px;
+    height: 38px;
+    flex: none;
+    touch-action: manipulation;
+  }
+
+  .play {
+    flex: none;
+    height: 36px;
+    width: 48px;
+  }
+
+  .sep {
+    flex: none;
+    margin: 0 4px;
+  }
+
+  .time {
+    min-width: auto;
+    font-size: 14px;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .nowPlaying {
+    flex: none;
+    max-width: 220px;
+  }
+
+  .snap,
+  .zoom,
+  .shortcuts {
+    flex: none;
+  }
+
+  .head {
+    width: 68px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .keysPanel {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 64px;
+    width: auto;
+  }
+}

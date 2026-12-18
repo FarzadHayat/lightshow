@@ -332,6 +332,22 @@ function ShowStudio(props: RoomProps) {
 
 /** Tools that draw on the room; after one shape the room goes back to select. */
 const DRAWING_TOOLS = new Set(["shape", "brush", "moving", "fill"]);
+type MobileTab = "stage" | "library" | "timeline" | "inspector";
+const COMPACT_MEDIA = "(max-width: 1024px), (max-height: 520px)";
+
+function subscribeCompact(cb: () => void): () => void {
+  const mq = window.matchMedia(COMPACT_MEDIA);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+function getCompact(): boolean {
+  return window.matchMedia(COMPACT_MEDIA).matches;
+}
+
+function useCompactLayout(): boolean {
+  return useSyncExternalStore(subscribeCompact, getCompact, () => false);
+}
 
 function Studio({
   client,
@@ -363,9 +379,12 @@ function Studio({
   const counts = useMemo(() => countByState(participants), [participants]);
   const canvasSize = useRef<Size>({ width: 0, height: 0 });
   const panels = usePanels();
+  const compact = useCompactLayout();
+  const [mobileTab, setMobileTab] = useState<MobileTab>("stage");
   const [toastState, toast] = useToast();
   const fileId = useEditorSelector((s) => s.show.audio.fileId);
   const empty = useEditorSelector((s) => s.show.clips.length === 0);
+  const hasSelection = useEditorSelector((s) => s.selection?.kind === "clip");
   const tool = useEditorSelector((s) => s.tool);
   const decoded = useDecodedAudio(store, fileId);
 
@@ -380,14 +399,20 @@ function Studio({
   });
 
   // Drawing a shape is one-off: once it's added, go back to selecting.
+  // On compact screens, picking a drawing tool jumps straight to the room.
   useEffect(() => {
     let count = store.getState().show.clips.length;
+    let prevTool = store.getState().tool;
     return store.subscribe(() => {
       const s = store.getState();
       const next = s.show.clips.length;
       if (next > count && DRAWING_TOOLS.has(s.tool)) {
         store.dispatch({ type: "setTool", tool: "select" });
       }
+      if (s.tool !== prevTool && DRAWING_TOOLS.has(s.tool)) {
+        setMobileTab("stage");
+      }
+      prevTool = s.tool;
       count = next;
     });
   }, [store]);
@@ -472,10 +497,20 @@ function Studio({
     screenShareRef.current = screenShare;
   }, [screenShare, screenShareRef]);
 
+  const showLibrary = compact ? mobileTab === "library" : panels.sizes.left > 0;
+  const showStage = !compact || mobileTab === "stage";
+  const showInspector = compact
+    ? mobileTab === "inspector"
+    : panels.sizes.right > 0;
+  const showTimeline = compact
+    ? mobileTab === "timeline"
+    : panels.sizes.bottom > 0;
+
   return (
     <main
       className={`${styles.room} ${body.className}`}
       data-playing={playing || undefined}
+      data-compact={compact || undefined}
     >
       {/* Inside <main>, so the dialog gets the room's colour variables. */}
       <MusicChooserProvider toast={toast}>
@@ -525,8 +560,12 @@ function Studio({
               href={screenHref}
               target="_blank"
               rel="noreferrer"
+              aria-label="Open big screen"
             >
-              Open big screen
+              <span>
+                <span className={styles.wideOnly}>Open </span>
+                <span className={styles.bigScreenLabel}>big screen</span>
+              </span>
             </a>
             <Settings
               client={client}
@@ -554,18 +593,20 @@ function Studio({
 
         <div
           className={styles.studio}
-          style={{
-            gridTemplateColumns: `${panels.sizes.left}px minmax(0, 1fr) ${panels.sizes.right}px`,
-            gridTemplateRows: `minmax(0, 1fr) ${panels.sizes.bottom}px`,
-          }}
+          style={
+            compact
+              ? undefined
+              : {
+                  gridTemplateColumns: `${panels.sizes.left}px minmax(0, 1fr) ${panels.sizes.right}px`,
+                  gridTemplateRows: `minmax(0, 1fr) ${panels.sizes.bottom}px`,
+                }
+          }
         >
-          <div
-            className={panels.sizes.left ? styles.contents : styles.hiddenPanel}
-          >
+          <div className={showLibrary ? styles.contents : styles.hiddenPanel}>
             <Library audio={decoded} disabled={locked} toast={toast} />
           </div>
           <section
-            className={styles.stage}
+            className={showStage ? styles.stage : styles.hiddenPanel}
             aria-label="Room"
             data-camera={cameraOpen || undefined}
           >
@@ -638,11 +679,7 @@ function Studio({
               </div>
             ) : null}
           </section>
-          <div
-            className={
-              panels.sizes.right ? styles.contents : styles.hiddenPanel
-            }
-          >
+          <div className={showInspector ? styles.contents : styles.hiddenPanel}>
             <Inspector
               counts={counts}
               playing={playing}
@@ -650,11 +687,7 @@ function Studio({
               toast={toast}
             />
           </div>
-          <div
-            className={
-              panels.sizes.bottom ? styles.contents : styles.hiddenPanel
-            }
-          >
+          <div className={showTimeline ? styles.contents : styles.hiddenPanel}>
             <Timeline
               audio={decoded}
               locked={playing}
@@ -662,41 +695,73 @@ function Studio({
               toast={toast}
             />
           </div>
-          {/* Dividers sit in the gaps between the room and the panels. */}
-          <Splitter
-            panel="left"
-            size={panels.sizes.left}
-            style={{
-              left: STUDIO_PAD + panels.sizes.left + STUDIO_GAP / 2,
-              top: 0,
-              bottom: STUDIO_PAD + panels.sizes.bottom + STUDIO_GAP,
-            }}
-            onResize={(px, from) => panels.resize("left", px, from)}
-            onToggle={() => panels.toggle("left")}
-          />
-          <Splitter
-            panel="right"
-            size={panels.sizes.right}
-            style={{
-              right: STUDIO_PAD + panels.sizes.right + STUDIO_GAP / 2,
-              top: 0,
-              bottom: STUDIO_PAD + panels.sizes.bottom + STUDIO_GAP,
-            }}
-            onResize={(px, from) => panels.resize("right", px, from)}
-            onToggle={() => panels.toggle("right")}
-          />
-          <Splitter
-            panel="bottom"
-            size={panels.sizes.bottom}
-            style={{
-              left: STUDIO_PAD,
-              right: STUDIO_PAD,
-              bottom: STUDIO_PAD + panels.sizes.bottom + STUDIO_GAP / 2,
-            }}
-            onResize={(px, from) => panels.resize("bottom", px, from)}
-            onToggle={() => panels.toggle("bottom")}
-          />
+          {/* Dividers sit in the gaps between the room and the panels on desktop. */}
+          {compact ? null : (
+            <>
+              <Splitter
+                panel="left"
+                size={panels.sizes.left}
+                style={{
+                  left: STUDIO_PAD + panels.sizes.left + STUDIO_GAP / 2,
+                  top: 0,
+                  bottom: STUDIO_PAD + panels.sizes.bottom + STUDIO_GAP,
+                }}
+                onResize={(px, from) => panels.resize("left", px, from)}
+                onToggle={() => panels.toggle("left")}
+              />
+              <Splitter
+                panel="right"
+                size={panels.sizes.right}
+                style={{
+                  right: STUDIO_PAD + panels.sizes.right + STUDIO_GAP / 2,
+                  top: 0,
+                  bottom: STUDIO_PAD + panels.sizes.bottom + STUDIO_GAP,
+                }}
+                onResize={(px, from) => panels.resize("right", px, from)}
+                onToggle={() => panels.toggle("right")}
+              />
+              <Splitter
+                panel="bottom"
+                size={panels.sizes.bottom}
+                style={{
+                  left: STUDIO_PAD,
+                  right: STUDIO_PAD,
+                  bottom: STUDIO_PAD + panels.sizes.bottom + STUDIO_GAP / 2,
+                }}
+                onResize={(px, from) => panels.resize("bottom", px, from)}
+                onToggle={() => panels.toggle("bottom")}
+              />
+            </>
+          )}
         </div>
+        {compact ? (
+          <nav
+            className={styles.mobileTabs}
+            role="tablist"
+            aria-label="Workspace panels"
+          >
+            {(
+              [
+                ["stage", "Room", inRoom > 0 ? String(inRoom) : null],
+                ["library", "Effects", null],
+                ["timeline", "Timeline", null],
+                ["inspector", "Clip", hasSelection ? "•" : null],
+              ] as const
+            ).map(([id, label, badge]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={mobileTab === id}
+                className={styles.mobileTab}
+                onClick={() => setMobileTab(id)}
+              >
+                <span>{label}</span>
+                {badge ? <b className={styles.tabBadge}>{badge}</b> : null}
+              </button>
+            ))}
+          </nav>
+        ) : null}
       </MusicChooserProvider>
     </main>
   );

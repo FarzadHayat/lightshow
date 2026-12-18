@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { HostClient } from "@/app/sessions/host-client";
 import { AUDIO_OFFSET_LIMIT_MS } from "@/lib/audio-schedule";
 import {
@@ -44,6 +44,15 @@ export function Settings({
   const [open, setOpen] = useState(false);
   const config = session.positioning;
   const { offsetMs, setOffsetMs, snapshot } = audio;
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   return (
     <div className={styles.settings}>

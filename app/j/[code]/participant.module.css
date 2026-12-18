@@ -587,6 +587,37 @@
   max-width: 24rem;
 }
 
+@media (max-height: 520px) {
+  .shell {
+    padding: max(0.75rem, env(safe-area-inset-top))
+      max(1.25rem, env(safe-area-inset-right))
+      max(0.75rem, env(safe-area-inset-bottom))
+      max(1.25rem, env(safe-area-inset-left));
+  }
+
+  .content {
+    gap: 0.6rem;
+    padding: 0.75rem 0;
+  }
+
+  .title {
+    font-size: 1.6rem;
+  }
+
+  .hero {
+    font-size: 2.3rem;
+  }
+
+  .statValue {
+    font-size: 2.2rem;
+  }
+
+  .steps > li {
+    padding: 0.55rem 0;
+    font-size: 0.95rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wordmark,
   .loader > i,

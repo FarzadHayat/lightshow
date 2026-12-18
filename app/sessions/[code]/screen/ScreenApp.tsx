@@ -2,7 +2,7 @@
 
 import { Inter, Space_Grotesk } from "next/font/google";
 import QRCode from "qrcode";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EXTENT, QR_LABEL, W, drawPattern } from "@/lib/positioning/pattern";
 import { PITCH_DECK_PATH, parseDeckMessage } from "./pitch-deck";
 import styles from "./screen.module.css";
@@ -31,6 +31,20 @@ export function ScreenApp({
   // The deck loads on first open and stays loaded, so it keeps its place.
   const [deckLoaded, setDeckLoaded] = useState(false);
   const [deckOpen, setDeckOpen] = useState(false);
+  const canFullscreen = useSyncExternalStore(
+    subscribeNoop,
+    () =>
+      Boolean(
+        document.fullscreenEnabled &&
+        document.documentElement.requestFullscreen,
+      ),
+    () => false,
+  );
+  const fullscreen = useSyncExternalStore(
+    subscribeFullscreen,
+    () => Boolean(document.fullscreenElement),
+    () => false,
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -43,8 +57,9 @@ export function ScreenApp({
       const dpr = window.devicePixelRatio || 1;
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
+      if (w === 0 || h === 0) return;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -78,10 +93,17 @@ export function ScreenApp({
     void document.fonts.ready.then(() => {
       if (!cancelled) draw();
     });
+    const ro = new ResizeObserver(draw);
+    ro.observe(canvas);
     window.addEventListener("resize", draw);
+    window.addEventListener("orientationchange", draw);
+    window.visualViewport?.addEventListener("resize", draw);
     return () => {
       cancelled = true;
+      ro.disconnect();
       window.removeEventListener("resize", draw);
+      window.removeEventListener("orientationchange", draw);
+      window.visualViewport?.removeEventListener("resize", draw);
     };
   }, [code, joinUrl]);
 
@@ -116,24 +138,40 @@ export function ScreenApp({
 
   return (
     <main className={styles.page}>
-      <div className={`${styles.mark} ${wordmarkFont.className}`}>
-        lightshow
+      <header className={styles.topBar}>
+        <div className={`${styles.mark} ${wordmarkFont.className}`}>
+          lightshow
+        </div>
+        <div className={styles.controls}>
+          {canFullscreen ? (
+            <button
+              type="button"
+              className={`${styles.deck} ${labelFont.className}`}
+              aria-pressed={fullscreen}
+              onClick={toggleFullscreen}
+            >
+              {fullscreen ? "Exit full screen" : "Full screen"}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={`${styles.deck} ${labelFont.className}`}
+            onClick={() => {
+              setDeckLoaded(true);
+              setDeckOpen(true);
+            }}
+          >
+            {deckLoaded ? "Back to deck" : "Pitch deck"}
+          </button>
+        </div>
+      </header>
+      <div className={styles.targetWrap}>
+        <canvas
+          ref={canvasRef}
+          className={styles.target}
+          aria-label={`Positioning target and QR code for session ${code}`}
+        />
       </div>
-      <button
-        type="button"
-        className={`${styles.deck} ${labelFont.className}`}
-        onClick={() => {
-          setDeckLoaded(true);
-          setDeckOpen(true);
-        }}
-      >
-        {deckLoaded ? "Back to deck" : "Pitch deck"}
-      </button>
-      <canvas
-        ref={canvasRef}
-        className={styles.target}
-        aria-label={`Positioning target and QR code for session ${code}`}
-      />
       {deckLoaded ? (
         <iframe
           ref={deckRef}
@@ -151,6 +189,15 @@ export function ScreenApp({
 function toggleFullscreen() {
   if (document.fullscreenElement) void document.exitFullscreen();
   else void document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
+function subscribeNoop() {
+  return () => {};
+}
+
+function subscribeFullscreen(cb: () => void) {
+  document.addEventListener("fullscreenchange", cb);
+  return () => document.removeEventListener("fullscreenchange", cb);
 }
 
 /** The QR code's modules as a boolean matrix, for `drawPattern`. */

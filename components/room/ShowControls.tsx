@@ -95,7 +95,9 @@ export function ShowControls({
         onClick={onStart}
       >
         <span className={styles.playGlyph} aria-hidden />
-        Start show
+        <span>
+          Start<span className={styles.wideOnly}> show</span>
+        </span>
       </button>
     </span>
   );

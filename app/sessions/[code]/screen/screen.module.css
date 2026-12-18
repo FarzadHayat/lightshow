@@ -1,6 +1,4 @@
 .page {
-  --band-top: clamp(52px, 9vh, 110px);
-  --band-bottom: clamp(24px, 4vh, 48px);
   --rainbow: linear-gradient(
     90deg,
     #ff5f8f,
@@ -13,18 +11,37 @@
   );
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background: #000;
   overflow: hidden;
 }
 
-.mark {
-  position: absolute;
-  top: 0;
-  left: 4vw;
-  height: var(--band-top);
+.topBar {
+  flex: none;
   display: flex;
   align-items: center;
-  font-size: calc(var(--band-top) * 0.46);
+  justify-content: space-between;
+  gap: 12px;
+  min-height: clamp(48px, 8dvh, 96px);
+  padding: max(8px, env(safe-area-inset-top))
+    max(4vw, env(safe-area-inset-right)) 4px max(4vw, env(safe-area-inset-left));
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mark {
+  display: flex;
+  align-items: center;
+  font-size: clamp(22px, min(6vw, 4.4dvh), 48px);
+  line-height: 1;
   letter-spacing: -0.03em;
   background: var(--rainbow);
   background-size: 300% 100%;
@@ -35,12 +52,9 @@
 
 /* Dim and outside the target area, so it does not disturb seat finding. */
 .deck {
-  position: absolute;
-  top: calc(var(--band-top) / 2);
-  right: 4vw;
-  transform: translateY(-50%);
-  padding: 0.5em 1.2em;
-  font-size: calc(var(--band-top) * 0.18);
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: clamp(11px, 1.5dvh, 14px);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: rgb(255 255 255 / 0.45);
@@ -48,6 +62,8 @@
   border: 1px solid rgb(255 255 255 / 0.2);
   border-radius: 999px;
   cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
   transition:
     color 0.2s,
     border-color 0.2s;
@@ -57,6 +73,7 @@
 .deck:focus-visible {
   color: #fff;
   border-color: rgb(255 255 255 / 0.6);
+  outline: none;
 }
 
 .deckFrame {
@@ -66,6 +83,7 @@
   height: 100%;
   border: 0;
   background: #0b0b10;
+  z-index: 10;
 }
 
 .deckFrame[hidden] {
@@ -78,10 +96,46 @@
   }
 }
 
+.targetWrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  padding: 4px max(8px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+
 .target {
-  position: absolute;
-  left: 0;
-  top: var(--band-top);
-  width: 100vw;
-  height: calc(100vh - var(--band-top) - var(--band-bottom));
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Short landscape viewports (phones rotated horizontally / TV casting). */
+@media (max-height: 480px) {
+  .topBar {
+    min-height: 38px;
+    padding-top: max(4px, env(safe-area-inset-top));
+    padding-bottom: 2px;
+  }
+
+  .mark {
+    font-size: clamp(18px, 4.8dvh, 26px);
+  }
+
+  .deck {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  .targetWrap {
+    padding-top: 2px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark {
+    animation: none;
+  }
 }

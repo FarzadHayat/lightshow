@@ -988,8 +988,12 @@
 }
 
 .presentRoot[data-presenting] .room {
-  height: 100vh;
+  height: 100dvh;
   background: #000;
+}
+
+.presentRoot[data-presenting] .mobileTabs {
+  display: none;
 }
 
 .presentRoot[data-presenting] .bar {
@@ -1636,5 +1640,324 @@
 @keyframes flow {
   to {
     background-position: 300% 0;
+  }
+}
+
+/* Mobile & compact workspace tab bar */
+
+.mobileTabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px max(10px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  border-top: 1px solid var(--line);
+  background: #1b1c1a;
+}
+
+.mobileTab {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.mobileTab[aria-selected="true"] {
+  background: var(--raised);
+  border-color: var(--rim);
+  box-shadow: var(--gloss), var(--lift);
+  color: var(--fg);
+}
+
+.mobileTab:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.tabBadge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-grid;
+  place-items: center;
+}
+
+.bigScreenLabel {
+  display: inline-block;
+}
+
+/* Touch devices: never hide delete actions behind hover. */
+@media (hover: none) {
+  .menuDelete {
+    opacity: 0.72;
+  }
+}
+
+/* Compact layout: phones (portrait & landscape) and portrait tablets. */
+@media (max-width: 1024px), (max-height: 520px) {
+  .bar {
+    height: auto;
+    padding: max(8px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right)) 8px
+      max(10px, env(safe-area-inset-left));
+    gap: 8px 12px;
+    flex-wrap: wrap;
+  }
+
+  .left {
+    gap: 10px;
+    flex: 1 1 220px;
+  }
+
+  .mark {
+    font-size: 20px;
+    flex: none;
+  }
+
+  .picker {
+    height: 38px;
+    flex: 1;
+    max-width: 240px;
+  }
+
+  .showName {
+    width: 100%;
+    font-size: 14px;
+    padding: 0 4px 0 12px;
+  }
+
+  .actions {
+    gap: 4px;
+    padding: 4px;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .primary,
+  .ghost,
+  .start,
+  .stop {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 13px;
+    gap: 6px;
+    touch-action: manipulation;
+  }
+
+  .studio {
+    display: flex;
+    flex-direction: column;
+    padding: 0 max(10px, env(safe-area-inset-right)) 8px
+      max(10px, env(safe-area-inset-left));
+    gap: 0;
+  }
+
+  .studio > .stage,
+  .studio > .contents > .library,
+  .studio > .contents > .side {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+  }
+
+  .stage {
+    padding: 10px;
+  }
+
+  .presentButton {
+    top: 8px;
+    right: 8px;
+    height: 34px;
+  }
+
+  .drawHint,
+  .toast {
+    max-width: calc(100% - 20px);
+    white-space: normal;
+    text-align: center;
+  }
+
+  .panel,
+  .menu {
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 110px);
+    overflow-y: auto;
+  }
+}
+
+/* Narrow phones (portrait). */
+@media (max-width: 640px) {
+  .bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .left {
+    flex: none;
+    justify-content: space-between;
+  }
+
+  .picker {
+    max-width: none;
+  }
+
+  .actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .wideOnly {
+    display: none;
+  }
+
+  .bigScreenLabel::first-letter {
+    text-transform: uppercase;
+  }
+
+  .primary,
+  .ghost,
+  .start,
+  .stop {
+    padding: 0 10px;
+    font-size: 12.5px;
+    height: 38px;
+  }
+
+  .menu,
+  .panel {
+    position: fixed;
+    top: max(98px, calc(env(safe-area-inset-top) + 92px));
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(100dvh - 120px);
+  }
+
+  .setting {
+    flex-wrap: wrap;
+  }
+
+  .stage[data-camera] {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
+    gap: 10px;
+  }
+
+  .stage[data-camera] .roomFrame {
+    width: min(100cqw, 48cqh);
+  }
+
+  .cameraTile {
+    width: min(100cqw, calc(48cqh * 16 / 9));
+    height: auto;
+  }
+
+  .steps {
+    width: min(320px, 92%);
+  }
+
+  .steps a,
+  .steps button,
+  .steps span {
+    padding: 10px 12px 10px 10px;
+    font-size: 13px;
+  }
+}
+
+/* Short landscape viewports (phones rotated sideways). */
+@media (max-height: 520px) {
+  .bar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: 6px max(10px, env(safe-area-inset-right)) 6px
+      max(10px, env(safe-area-inset-left));
+    gap: 8px;
+  }
+
+  .left {
+    flex: 1 1 auto;
+    gap: 8px;
+  }
+
+  .status {
+    display: none;
+  }
+
+  .actions {
+    width: auto;
+    flex: none;
+  }
+
+  .wideOnly {
+    display: none;
+  }
+
+  .bigScreenLabel::first-letter {
+    text-transform: uppercase;
+  }
+
+  .primary,
+  .ghost,
+  .start,
+  .stop {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  .picker {
+    height: 34px;
+    max-width: 190px;
+  }
+
+  .mobileTabs {
+    padding: 4px max(10px, env(safe-area-inset-right))
+      max(4px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .mobileTab {
+    min-height: 36px;
+    font-size: 12.5px;
+  }
+
+  .menu {
+    position: fixed;
+    top: 48px;
+    left: 12px;
+    right: auto;
+    width: min(320px, calc(100vw - 24px));
+    max-height: calc(100dvh - 60px);
+  }
+
+  .panel {
+    position: fixed;
+    top: 48px;
+    right: 12px;
+    left: auto;
+    width: min(340px, calc(100vw - 24px));
+    max-height: calc(100dvh - 60px);
   }
 }
