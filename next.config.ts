@@ -27,6 +27,7 @@ function devOrigins(): string[] {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   // Test servers (server/testing/spawn-server.ts) each get their own build
   // directory, so parallel test files and `npm run dev` don't share Next's
   // dev lock.

@@ -1,5 +1,11 @@
 import { readAudioInfo } from "@/server/audio-info";
-import { audioExtFor, MAX_AUDIO_BYTES, saveAudio } from "@/server/audio-store";
+import {
+  audioDirBytes,
+  audioExtFor,
+  maxAudioBytesFromEnv,
+  maxTotalAudioBytesFromEnv,
+  saveAudio,
+} from "@/server/audio-store";
 import { listRecentAudio, registerAudioFile } from "@/server/db";
 import {
   errorResponse,
@@ -50,13 +56,14 @@ export async function POST(request: Request): Promise<Response> {
   const refused = guardApiRequest(request, { write: true });
   if (refused) return refused;
 
+  const maxBytes = maxAudioBytesFromEnv();
   const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > MAX_AUDIO_BYTES) return tooLarge();
+  if (declared > maxBytes) return tooLarge(maxBytes);
 
   // Count bytes as they arrive: Content-Length may be absent (chunked) or
   // wrong, and request.formData() would buffer an unbounded body.
-  const raw = await readBodyWithLimit(request.body, MAX_AUDIO_BYTES);
-  if (raw === null) return tooLarge();
+  const raw = await readBodyWithLimit(request.body, maxBytes);
+  if (raw === null) return tooLarge(maxBytes);
 
   let form: FormData;
   try {
@@ -77,6 +84,10 @@ export async function POST(request: Request): Promise<Response> {
   if (!ext) {
     return errorResponse(415, "unsupported audio type; use mp3, wav or m4a");
   }
+  const maxTotal = maxTotalAudioBytesFromEnv();
+  if (maxTotal !== null && (await audioDirBytes()) + file.size > maxTotal) {
+    return errorResponse(507, "audio storage limit reached");
+  }
   const { ownerId, setCookie } = ensureOwner(request);
   const fileId = await saveAudio(new Uint8Array(await file.arrayBuffer()), ext);
   registerAudioFile(fileId, ownerId);
@@ -86,6 +97,6 @@ export async function POST(request: Request): Promise<Response> {
   );
 }
 
-function tooLarge(): Response {
-  return errorResponse(413, `upload is larger than ${MAX_AUDIO_BYTES} bytes`);
+function tooLarge(maxBytes: number): Response {
+  return errorResponse(413, `upload is larger than ${maxBytes} bytes`);
 }

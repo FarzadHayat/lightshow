@@ -14,7 +14,7 @@ import { builtinShow } from "@/lib/builtin-shows";
 import { TEST_SHOW_ID, testSchedule } from "@/lib/test-show";
 import { getShow } from "./db";
 import { compileInWorker } from "./compile-pool";
-import { LOOPBACK_HOSTNAMES } from "./http";
+import { allowedHostnames, hostnameOf, LOOPBACK_HOSTNAMES } from "./http";
 import { lanAddresses } from "./lan";
 import { readOwnerIdFromCookieHeader } from "./owner";
 import type { Point, PositioningConfig, Show } from "@/lib/types";
@@ -33,6 +33,21 @@ export const WS_PATH = "/ws";
 
 /** Largest client message accepted. Client messages are tiny. */
 export const MAX_CLIENT_MESSAGE_BYTES = 64 * 1024;
+
+/** Default cap on concurrent open WebSocket connections per server process. */
+export const DEFAULT_MAX_WS_CONNECTIONS = 500;
+
+/** `MAX_WS_CONNECTIONS` from the environment, or the default if unset/invalid. */
+export function maxWsConnectionsFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const raw = env.MAX_WS_CONNECTIONS?.trim();
+  if (!raw) return DEFAULT_MAX_WS_CONNECTIONS;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0
+    ? Math.floor(value)
+    : DEFAULT_MAX_WS_CONNECTIONS;
+}
 
 /** Host `participants` updates are throttled to 4 per second (SPEC 5.2). */
 export const PARTICIPANTS_THROTTLE_MS = 250;
@@ -155,6 +170,8 @@ export type AttachOptions = {
   startLeadMs?: number;
   /** Server clock (SPEC 4.1). Defaults to `performance.now`. */
   now?: () => number;
+  /** Cap on simultaneous open sockets. Defaults to `maxWsConnectionsFromEnv()`. */
+  maxConnections?: number;
 };
 
 /**
@@ -184,10 +201,19 @@ export function attachWebSocketServer(
     maxPayload: MAX_CLIENT_MESSAGE_BYTES,
   });
   const router = new WsRouter(options);
+  const maxConnections = options.maxConnections ?? maxWsConnectionsFromEnv();
 
   server.on("upgrade", (req, socket, head) => {
     const pathname = pathnameOf(req);
     if (pathname === WS_PATH) {
+      if (!isAllowedWsUpgrade(req, options.publicUrl)) {
+        rejectUpgrade(socket, 403, "Forbidden");
+        return;
+      }
+      if (router.connectionCount >= maxConnections) {
+        rejectUpgrade(socket, 503, "Service Unavailable");
+        return;
+      }
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit("connection", ws, req);
       });
@@ -310,6 +336,10 @@ export class WsRouter {
       options.heartbeatMs ?? 15_000,
     );
     this.heartbeatTimer.unref();
+  }
+
+  get connectionCount(): number {
+    return this.connections.size;
   }
 
   handleConnection(ws: WebSocket, req: IncomingMessage): void {
@@ -939,6 +969,44 @@ export function rejectUpgrade(
 function pathnameOf(req: IncomingMessage): string | null {
   try {
     return new URL(req.url ?? "/", "http://localhost").pathname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Guard `/ws` upgrades against DNS rebinding and cross-site WebSocket
+ * hijacking (CSWSH): `Host` must be on the allowlist, and when a browser sends
+ * an `Origin` header it must match the request's origin or `PUBLIC_URL`.
+ */
+function isAllowedWsUpgrade(
+  req: IncomingMessage,
+  configuredPublicUrl?: string,
+): boolean {
+  const rawHost = req.headers.host;
+  const host = rawHost ? hostnameOf(rawHost) : null;
+  if (!host || !allowedHostnames().has(host)) return false;
+
+  const rawOrigin = req.headers.origin;
+  if (rawOrigin === undefined) return true;
+  const headerOrigin = parseOrigin(
+    Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin,
+  );
+  if (headerOrigin === null) return false;
+
+  const publicUrl = configuredPublicUrl ?? process.env.PUBLIC_URL;
+  const allowed = [
+    parseOrigin(originOf(req)),
+    publicUrl ? parseOrigin(publicUrl) : null,
+  ];
+  return allowed.includes(headerOrigin);
+}
+
+function parseOrigin(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const origin = new URL(value).origin;
+    return origin === "null" ? null : origin;
   } catch {
     return null;
   }

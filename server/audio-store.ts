@@ -17,6 +17,49 @@ export type AudioExt = keyof typeof AUDIO_CONTENT_TYPES;
 /** A 3-minute 16-bit stereo wav is about 32 MB. Uploads are held in memory while parsed, so keep this modest. */
 export const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
 
+/** Per-upload cap from `MAX_AUDIO_BYTES` env var, falling back to `MAX_AUDIO_BYTES`. */
+export function maxAudioBytesFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const raw = env.MAX_AUDIO_BYTES?.trim();
+  if (!raw) return MAX_AUDIO_BYTES;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0
+    ? Math.floor(value)
+    : MAX_AUDIO_BYTES;
+}
+
+/** Optional total disk quota for uploaded audio from `MAX_TOTAL_AUDIO_BYTES`. */
+export function maxTotalAudioBytesFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): number | null {
+  const raw = env.MAX_TOTAL_AUDIO_BYTES?.trim();
+  if (!raw) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : null;
+}
+
+/** Total size in bytes of uploaded files currently stored in `audioDir()`. */
+export async function audioDirBytes(): Promise<number> {
+  const dir = audioDir();
+  let entries: fs.Dirent[];
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  let total = 0;
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    try {
+      total += (await fs.promises.stat(path.join(dir, entry.name))).size;
+    } catch {
+      // File removed concurrently; ignore.
+    }
+  }
+  return total;
+}
+
 const MIME_TO_EXT: Record<string, AudioExt> = {
   "audio/mpeg": "mp3",
   "audio/mp3": "mp3",

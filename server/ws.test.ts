@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import type { WebSocketServer } from "ws";
+import { WebSocket, type WebSocketServer } from "ws";
 import { compileSchedule } from "@/lib/compile";
 import { DEFAULT_POSITIONING } from "@/lib/positioning/seat";
 import { TEST_SHOW, TEST_SHOW_DURATION_MS } from "@/lib/test-show";
@@ -1006,5 +1006,51 @@ describe("rooms (SPEC 2.5)", () => {
     const session = await host2.next("session");
     expect(session.code).toBe(code);
     expect(session.showId).toBe("flash");
+  });
+
+  it("refuses WebSocket upgrades from disallowed hosts or cross-site origins", async () => {
+    const { url } = await listen();
+    const upgradeStatus = (headers: Record<string, string>) =>
+      new Promise<number>((resolve, reject) => {
+        const ws = new WebSocket(url, { headers });
+        ws.once("unexpected-response", (_req, res) => {
+          ws.close();
+          resolve(res.statusCode ?? 0);
+        });
+        ws.once("open", () => {
+          ws.close();
+          resolve(101);
+        });
+        ws.once("error", (err) => {
+          if (!String(err).includes("Unexpected server response")) reject(err);
+        });
+      });
+
+    expect(await upgradeStatus({ host: "rebind.evil.example" })).toBe(403);
+    expect(await upgradeStatus({ origin: "https://evil.example" })).toBe(403);
+    expect(await upgradeStatus({ origin: "null" })).toBe(403);
+    const sameOrigin = new URL(url.replace(/^ws:/, "http:")).origin;
+    expect(await upgradeStatus({ origin: sameOrigin })).toBe(101);
+  });
+
+  it("rejects WebSocket upgrades with 503 once maxConnections is reached", async () => {
+    const { url } = await listen({ maxConnections: 1 });
+    const first = await connect(url);
+    const status = await new Promise<number>((resolve, reject) => {
+      const ws = new WebSocket(url);
+      ws.once("unexpected-response", (_req, res) => {
+        ws.close();
+        resolve(res.statusCode ?? 0);
+      });
+      ws.once("open", () => {
+        ws.close();
+        resolve(101);
+      });
+      ws.once("error", (err) => {
+        if (!String(err).includes("Unexpected server response")) reject(err);
+      });
+    });
+    expect(status).toBe(503);
+    await first.close();
   });
 });

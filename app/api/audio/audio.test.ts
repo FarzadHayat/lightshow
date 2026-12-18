@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { MIXTAPE_AUDIO_FILE_ID } from "@/lib/mixtape-show";
 import type { Show } from "@/lib/types";
-import { MAX_AUDIO_BYTES } from "@/server/audio-store";
+import { audioDirBytes, MAX_AUDIO_BYTES } from "@/server/audio-store";
 import { createShow } from "@/server/db";
 import { mintOwnerToken, OWNER_COOKIE, ownerIdFromToken } from "@/server/owner";
 import { withTempDataDir } from "@/server/testing/temp-data-dir";
@@ -386,5 +386,36 @@ describe("/api/audio", () => {
       }),
     );
     expect(up.status).toBe(403);
+  });
+
+  it("enforces MAX_AUDIO_BYTES and MAX_TOTAL_AUDIO_BYTES env overrides", async () => {
+    const prevMax = process.env.MAX_AUDIO_BYTES;
+    const prevTotal = process.env.MAX_TOTAL_AUDIO_BYTES;
+    try {
+      process.env.MAX_AUDIO_BYTES = "100";
+      const tooBig = await upload.POST(
+        new Request("http://localhost/api/audio", {
+          method: "POST",
+          headers: { "content-length": "101" },
+        }),
+      );
+      expect(tooBig.status).toBe(413);
+
+      delete process.env.MAX_AUDIO_BYTES;
+      const before = await audioDirBytes();
+      process.env.MAX_TOTAL_AUDIO_BYTES = String(before + 300);
+      // First 256-byte upload fits under the remaining 300-byte quota.
+      await uploadMp3();
+      // Second 256-byte upload exceeds the quota and gets 507.
+      const overQuota = await upload.POST(
+        uploadRequest(new File([bytes], "second.mp3", { type: "audio/mpeg" })),
+      );
+      expect(overQuota.status).toBe(507);
+    } finally {
+      if (prevMax === undefined) delete process.env.MAX_AUDIO_BYTES;
+      else process.env.MAX_AUDIO_BYTES = prevMax;
+      if (prevTotal === undefined) delete process.env.MAX_TOTAL_AUDIO_BYTES;
+      else process.env.MAX_TOTAL_AUDIO_BYTES = prevTotal;
+    }
   });
 });
